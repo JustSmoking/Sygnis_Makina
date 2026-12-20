@@ -16,3 +16,6 @@ L'application intègre également la mesure de performance en temps réel (`NkCh
 2. À la racine du projet, compiler avec :
    ```text
    jenga build
+3. Puis pour le lancer :
+   ```text
+   jenga run

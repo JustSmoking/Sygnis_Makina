@@ -1,0 +1,20 @@
+# -*- coding: utf-8 -*-
+# SygnisMakina (VR-27) — Infirmerie et materiel de premiers secours (ANI-PJ-4067)
+# Kits : R3D 1.1.0 + NKCanvasReseau 1.1.0 (meme livraison du 11 decembre 2026)
+
+from Jenga import *
+
+with workspace("SygnisMakina", location="."):
+    configurations(["Debug", "Release"])
+    loadkit("R3D")
+    loadkit("NKCanvasReseau")
+
+    with project("SygnisMakina"):
+        consoleapp()
+        language("C++")
+        cppdialect("C++17")
+        location(".")
+        includedirs(["src"])
+        files(["src/**.cpp"])
+        user3d()
+        usenkcanvasreseau(modules=["NKNetwork"])

@@ -1,0 +1,8 @@
+# Format : id_cible;consigne_guide
+trousse_secours;Montrez la trousse de premiers secours posee sur la table de soins.
+couverture_survie;Montrez la couverture de survie preparee sur le lit d'examen.
+brancard_pliable;Montrez le brancard pliable range pres de l'entree.
+defibrillateur_dae;Montrez le defibrillateur automatise (DAE) sur le bureau d'angle.
+extincteur_eau;Montrez l'extincteur place pres de la porte Sud.
+boite_gants;Montrez la boite de gants steriles dans l'etagere du placard.
+bouteille_eau;Montrez le point d'eau potable sur la table de chevet.

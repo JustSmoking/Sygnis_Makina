@@ -1,0 +1,22 @@
+# Kits Nkentseu (ne jamais commiter les kits dans l'historique)
+Kits/
+kits/
+
+# Sorties de compilation et caches Jenga / NKCode
+Build/
+build/
+.jenga/
+.nkcode/
+.vscode/
+Resources/
+logs/
+*.log
+*.exe
+*.obj
+*.o
+*.a
+*.lib
+*.pdb
+
+# Captures temporaires
+capture_*.png

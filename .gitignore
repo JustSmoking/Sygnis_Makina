@@ -8,6 +8,7 @@ build/
 .jenga/
 .nkcode/
 .vscode/
+pyrightconfig.json
 Resources/
 logs/
 *.log

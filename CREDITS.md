@@ -14,7 +14,7 @@ Conformément au règlement du projet, voici tout ce que l'équipe n'a pas produ
 - **Outils utilisés :** assistants IA (**Google Gemini** et **Antigravity**) sollicités en appui de développement.
 - **Nature de l'aide :**
   - explication des API des kits `R3D 1.1.0` et `NKCanvasReseau 1.1.0` (caméra asymétrique `SetFovAsym`, cibles hors écran par œil, `NkSocket` UDP non-bloquant, `NKAudio` procédural 3D) ;
-  - aide à la structuration modulaire C++ (`src/piece/`, `src/interaction/`, `src/interface/`, `src/reseau/`) et à l'écriture du code de rendu 3D, du protocole UDP guide/visiteur et de l'élimination par le tronc de vue (`IsAABBVisible`) ;
+  - aide à la structuration modulaire C++ (`src/piece/`, `src/interaction/`, `src/interface/`, `src/reseau/`) et à l'écriture du code de rendu 3D, du protocole UDP guide/visiteur et de l'élimination par le tronc de vue asymétrique (`TroncVueXR`) ;
   - relecture et mise en forme de la documentation technique (`PIECE.md`, `DECISIONS.md`, `MESURES.md`, `README.md`).
 - **Ce qui provient directement de nous et de notre machine :**
   - le choix, les photos (`docs/img_ref/1.jpeg` à `5.jpeg`) et le relevé de la pièce réelle ;

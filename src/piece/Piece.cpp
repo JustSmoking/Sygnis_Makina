@@ -64,6 +64,28 @@ namespace sygnis {
 
     } // namespace
 
+    bool TroncVueXR::ContientBoite(const NkAABB &b) const noexcept {
+        int32 horsProche = 0, horsLoin = 0;
+        int32 horsG = 0, horsD = 0, horsH = 0, horsB = 0;
+
+        for (int32 i = 0; i < 8; ++i) {
+            const NkVec3f coin = {
+                (i & 1) ? b.max.x : b.min.x,
+                (i & 2) ? b.max.y : b.min.y,
+                (i & 4) ? b.max.z : b.min.z
+            };
+            const NkVec3f p = invOrient * (coin - posOeil);
+            if (p.z > -proche)                ++horsProche;
+            if (p.z < -lointain)              ++horsLoin;
+            if (p.x + p.z * tanGauche < 0.f)  ++horsG;
+            if (p.x + p.z * tanDroite > 0.f)  ++horsD;
+            if (p.y + p.z * tanHaut   > 0.f)  ++horsH;
+            if (p.y + p.z * tanBas    < 0.f)  ++horsB;
+        }
+        return !(horsProche == 8 || horsLoin == 8 ||
+                 horsG == 8 || horsD == 8 || horsH == 8 || horsB == 8);
+    }
+
     void PieceInfirmerie::CalculerCacheBloc(const NkVec3f &centre,
                                             const NkVec3f &taille,
                                             NkMat4f &outMat,
@@ -312,7 +334,7 @@ namespace sygnis {
 
     void PieceInfirmerie::SoumettreOeil(NkRender3D *r3d,
                                        NkMeshSystem *meshes,
-                                       const NkCamera3D &camera,
+                                       const TroncVueXR &tronc,
                                        bool modeOptimise,
                                        int32 indexSurvole,
                                        int32 indexSaisi,
@@ -334,7 +356,7 @@ namespace sygnis {
             dc.metallic = b.metallique;
 
             if (modeOptimise) {
-                if (!camera.IsAABBVisible(b.aabbCache)) {
+                if (!tronc.ContientBoite(b.aabbCache)) {
                     ++stats.elimines;
                     continue;
                 }
@@ -359,7 +381,7 @@ namespace sygnis {
             NkAABB boite;
             if (modeOptimise) {
                 boite = o.aabbCache;
-                if (!camera.IsAABBVisible(boite)) {
+                if (!tronc.ContientBoite(boite)) {
                     ++stats.elimines;
                     continue;
                 }

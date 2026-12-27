@@ -210,29 +210,44 @@ namespace sygnis {
         mQuiz.indexObjetCible = q.indexObjet;
         mQuiz.tempsQuestionCouranteMs = 0;
         CopierTexteBorne(mQuiz.texteConsigne, sizeof(mQuiz.texteConsigne), q.consigne.CStr());
-        mChronoQuestion.Reset();
+        (void)mChronoQuestion.Reset();
     }
 
     int32 SystemeInteraction::LancerRayonObjets(const PieceInfirmerie &piece,
                                                 const NkVec3f &origine,
                                                 const NkVec3f &direction,
                                                 float32 toleranceMetres,
-                                                float32 &outDistance) {
+                                                float32 &outDistance,
+                                                bool seulementSecours) {
         const auto &objs = piece.Objets();
-        float32 meilleurT = 5.5f;
-        int32 meilleurIdx = -1;
+        float32 meilleurTInteractif = 5.5f;
+        int32 meilleurIdxInteractif = -1;
+        float32 meilleurTFixe = 5.5f;
+        int32 meilleurIdxFixe = -1;
 
         for (usize i = 0; i < objs.Size(); ++i) {
+            if (seulementSecours && !objs[i].estSecours) {
+                continue;
+            }
             float32 t = 0.f;
             if (IntersecterRayonAABB(origine, direction, objs[i].aabbCache, toleranceMetres, t)) {
-                if (t < meilleurT) {
-                    meilleurT = t;
-                    meilleurIdx = (int32)i;
+                if (objs[i].estSecours || objs[i].saisissable) {
+                    if (t < meilleurTInteractif) {
+                        meilleurTInteractif = t;
+                        meilleurIdxInteractif = (int32)i;
+                    }
+                } else if (t < meilleurTFixe) {
+                    meilleurTFixe = t;
+                    meilleurIdxFixe = (int32)i;
                 }
             }
         }
-        outDistance = meilleurT;
-        return meilleurIdx;
+        if (meilleurIdxInteractif >= 0) {
+            outDistance = meilleurTInteractif;
+            return meilleurIdxInteractif;
+        }
+        outDistance = meilleurTFixe;
+        return meilleurIdxFixe;
     }
 
     void SystemeInteraction::MettreAJour(nkxr::NkXrSession *session,
@@ -387,9 +402,9 @@ namespace sygnis {
 
         float32 dist = 0.f;
         // Tolerance de 3 cm sur les AABB autoritaires du Guide pour compenser un leger ecart de latence
-        const int32 touche = LancerRayonObjets(piece, origineRayon, directionRayon, 0.03f, dist);
+        const int32 touche = LancerRayonObjets(piece, origineRayon, directionRayon, 0.03f, dist, true);
         if (touche < 0) {
-            return 0; // Clic dans le vide : on laisse le visiteur viser un objet reel
+            return 0; // Clic dans le vide : on laisse le visiteur viser un equipement de secours
         }
 
         mQuiz.dernierTempsMs = (uint32)mChronoQuestion.Elapsed().ToMilliseconds();
@@ -414,6 +429,26 @@ namespace sygnis {
         ++mQuiz.numeroQuestion;
         PreparerQuestionCourante();
         return mQuiz.dernierVerdict;
+    }
+
+    void SystemeInteraction::ForcerRayonEtSelection(const PieceInfirmerie &piece,
+                                                    const NkVec3f &dir,
+                                                    bool declencherSelect) {
+        mDirectionRayon = NormaliserSaufZero(dir, mDirectionRayon);
+        mObjetSurvole = LancerRayonObjets(piece, mOrigineRayon, mDirectionRayon, 0.015f, mDistanceImpact, false);
+        if (declencherSelect && mQuiz.phase == PhaseQuiz::EN_COURS) {
+            if (mRole == RoleJoueur::VISITEUR) {
+                ++mCompteurClics;
+                mClicVisiteur.enAttente = true;
+                mClicVisiteur.seqClic = mCompteurClics;
+                mClicVisiteur.numeroQuestion = mQuiz.numeroQuestion;
+                mClicVisiteur.origineRayon = mOrigineRayon;
+                mClicVisiteur.directionRayon = mDirectionRayon;
+                mClicVisiteur.objetPointeLocal = mObjetSurvole;
+            } else {
+                ArbitrerGesteVisiteurCoteGuide(piece, mQuiz.numeroQuestion, mOrigineRayon, mDirectionRayon);
+            }
+        }
     }
 
     void SystemeInteraction::AppliquerEtatRecuDuGuide(const EtatQuizPartage &etat) {

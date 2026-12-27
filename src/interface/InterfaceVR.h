@@ -33,17 +33,17 @@ namespace sygnis {
         bool Initialiser(nkentseu::renderer::NkTextRenderer *texte, bool activerAudio);
         void Arreter();
 
-        void MettreAJourAudio3D(const nkentseu::NkVec3f &posTeteMonde,
-                                const nkentseu::NkVec3f &avantTete,
-                                const nkentseu::NkVec3f &hautTete,
+        void MettreAJourAudio3D(const nkentseu::math::NkVec3f &posTeteMonde,
+                                const nkentseu::math::NkVec3f &avantTete,
+                                const nkentseu::math::NkVec3f &hautTete,
                                 nkentseu::uint8 evenementQuiz);
 
         // Dessine le texte projete sur le panneau mural 3D dans la moitie d'ecran d'un oeil.
         void DessinerPanneauDansOeil(nkentseu::renderer::NkRender2D *r2d,
                                      nkentseu::renderer::NkTextRenderer *txt,
-                                     const nkentseu::NkRectF &zoneOeil,
-                                     const nkentseu::NkVec3f &posOeilMonde,
-                                     const nkentseu::NkQuatf &orientOeilMonde,
+                                     const nkentseu::renderer::NkRectF &zoneOeil,
+                                     const nkentseu::math::NkVec3f &posOeilMonde,
+                                     const nkentseu::math::NkQuatf &orientOeilMonde,
                                      const nkentseu::xr::NkXrFov &fovOeil,
                                      const EtatQuizPartage &quiz,
                                      const InfosAffichageHUD &hud) const;

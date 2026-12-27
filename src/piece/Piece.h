@@ -22,12 +22,12 @@ namespace sygnis {
 
     struct BlocStatique {
         FormeObjet forme = FormeObjet::BOITE;
-        nkentseu::NkVec3f centre{ 0.f, 0.f, 0.f };
-        nkentseu::NkVec3f taille{ 1.f, 1.f, 1.f };
-        nkentseu::NkVec3f teinte{ 0.8f, 0.8f, 0.8f };
+        nkentseu::math::NkVec3f centre{ 0.f, 0.f, 0.f };
+        nkentseu::math::NkVec3f taille{ 1.f, 1.f, 1.f };
+        nkentseu::math::NkVec3f teinte{ 0.8f, 0.8f, 0.8f };
         nkentseu::float32 rugosite = 0.75f;
         nkentseu::float32 metallique = 0.0f;
-        nkentseu::NkMat4f transformCache = nkentseu::NkMat4f::Identity();
+        nkentseu::math::NkMat4f transformCache = nkentseu::math::NkMat4f::Identity();
         nkentseu::renderer::NkAABB aabbCache{};
     };
 
@@ -35,15 +35,28 @@ namespace sygnis {
         nkentseu::NkString id;
         nkentseu::NkString nom;
         FormeObjet forme = FormeObjet::BOITE;
-        nkentseu::NkVec3f posBase{ 0.f, 0.f, 0.f };
-        nkentseu::NkVec3f posInitiale{ 0.f, 0.f, 0.f };
-        nkentseu::NkVec3f taille{ 0.2f, 0.2f, 0.2f };
-        nkentseu::NkVec3f teinte{ 0.8f, 0.8f, 0.8f };
+        nkentseu::math::NkVec3f posBase{ 0.f, 0.f, 0.f };
+        nkentseu::math::NkVec3f posInitiale{ 0.f, 0.f, 0.f };
+        nkentseu::math::NkVec3f taille{ 0.2f, 0.2f, 0.2f };
+        nkentseu::math::NkVec3f teinte{ 0.8f, 0.8f, 0.8f };
         bool saisissable = false;
         bool estSecours = false;
         bool sale = true;
-        nkentseu::NkMat4f transformCache = nkentseu::NkMat4f::Identity();
+        nkentseu::math::NkMat4f transformCache = nkentseu::math::NkMat4f::Identity();
         nkentseu::renderer::NkAABB aabbCache{};
+    };
+
+    struct TroncVueXR {
+        nkentseu::math::NkVec3f posOeil{ 0.f, 0.f, 0.f };
+        nkentseu::math::NkQuatf invOrient{};
+        nkentseu::float32 tanGauche = -1.f;
+        nkentseu::float32 tanDroite =  1.f;
+        nkentseu::float32 tanHaut   =  1.f;
+        nkentseu::float32 tanBas    = -1.f;
+        nkentseu::float32 proche    = 0.05f;
+        nkentseu::float32 lointain  = 25.0f;
+
+        bool ContientBoite(const nkentseu::renderer::NkAABB &b) const noexcept;
     };
 
     struct StatsRenduPiece {
@@ -66,7 +79,7 @@ namespace sygnis {
         // Soumet l'architecture, le metre etalon et les objets a NkRender3D pour un oeil.
         void SoumettreOeil(nkentseu::renderer::NkRender3D *r3d,
                            nkentseu::renderer::NkMeshSystem *meshes,
-                           const nkentseu::renderer::NkCamera3D &camera,
+                           const TroncVueXR &tronc,
                            bool modeOptimise,
                            nkentseu::int32 indexSurvole,
                            nkentseu::int32 indexSaisi,
@@ -79,35 +92,35 @@ namespace sygnis {
         void ReinitialiserPositions();
 
         nkentseu::int32 ChercherObjetParId(const nkentseu::NkString &id) const;
-        void DeplacerObjet(nkentseu::int32 index, const nkentseu::NkVec3f &nouvellePosBase);
+        void DeplacerObjet(nkentseu::int32 index, const nkentseu::math::NkVec3f &nouvellePosBase);
 
         const nkentseu::NkVector<ObjetPiece> &Objets() const { return mObjets; }
         nkentseu::NkVector<ObjetPiece> &ObjetsMut() { return mObjets; }
         nkentseu::usize NbBlocsStatiques() const { return mArchitecture.Size(); }
 
         // Position du panneau mural d'instructions dans la piece
-        static nkentseu::NkVec3f PositionPanneauSpatial() {
+        static nkentseu::math::NkVec3f PositionPanneauSpatial() {
             return { -0.78f, 1.52f, -kDemiProfondeurZ + 0.04f };
         }
 
         // Position de la source sonore 3D (poste DAE sur le bureau d'angle)
-        static nkentseu::NkVec3f PositionSourceAudio() {
+        static nkentseu::math::NkVec3f PositionSourceAudio() {
             return { 1.225f, 0.90f, -1.65f };
         }
 
     private:
         void ConstruireArchitecture();
         void AjouterBloc(FormeObjet forme,
-                         const nkentseu::NkVec3f &centre,
-                         const nkentseu::NkVec3f &taille,
-                         const nkentseu::NkVec3f &teinte,
+                         const nkentseu::math::NkVec3f &centre,
+                         const nkentseu::math::NkVec3f &taille,
+                         const nkentseu::math::NkVec3f &teinte,
                          nkentseu::float32 rugosite = 0.78f,
                          nkentseu::float32 metallique = 0.0f);
         bool ChargerObjetsFichier(const char *chemin);
         void ChargerObjetsSecoursParDefaut();
-        static void CalculerCacheBloc(const nkentseu::NkVec3f &centre,
-                                      const nkentseu::NkVec3f &taille,
-                                      nkentseu::NkMat4f &outMat,
+        static void CalculerCacheBloc(const nkentseu::math::NkVec3f &centre,
+                                      const nkentseu::math::NkVec3f &taille,
+                                      nkentseu::math::NkMat4f &outMat,
                                       nkentseu::renderer::NkAABB &outAabb);
 
         nkentseu::NkVector<BlocStatique> mArchitecture;

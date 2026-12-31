@@ -470,20 +470,39 @@ namespace sygnis {
     }
 
     bool PieceInfirmerie::SauvegarderAgencement(const char *cheminFichier) const {
-        NkFile f;
-        if (!f.Open(cheminFichier, NkFileMode::NK_WRITE | NkFileMode::NK_TRUNCATE)) {
+        if (cheminFichier == nullptr || cheminFichier[0] == '\0') {
             return false;
         }
-        f.WriteLine("# Agencement sauvegarde de l'infirmerie VR-27 (id;x;y;z)");
-        char tampon[256];
-        for (usize i = 0; i < mObjets.Size(); ++i) {
-            const ObjetPiece &o = mObjets[i];
-            std::snprintf(tampon, sizeof(tampon), "%s;%.4f;%.4f;%.4f",
-                          o.id.CStr(), o.posBase.x, o.posBase.y, o.posBase.z);
+        // Ecriture atomique : fichier temporaire puis remplacement pour eviter tout fichier tronque
+        const NkString cheminTmp = NkString(cheminFichier) + ".tmp";
+        {
+            NkFile f;
+            if (!f.Open(cheminTmp.CStr(), NkFileMode::NK_WRITE | NkFileMode::NK_TRUNCATE)) {
+                logger.Warnf("[Piece] impossible d'ouvrir %s en ecriture\n", cheminTmp.CStr());
+                return false;
+            }
+            char tampon[256];
+            std::snprintf(tampon, sizeof(tampon), "agencement_vr27;1;%llu",
+                          (unsigned long long)mObjets.Size());
             f.WriteLine(tampon);
+            f.WriteLine("# Format : id;x;y;z (metres, repere infirmerie 1:1)");
+            for (usize i = 0; i < mObjets.Size(); ++i) {
+                const ObjetPiece &o = mObjets[i];
+                std::snprintf(tampon, sizeof(tampon), "%s;%.4f;%.4f;%.4f",
+                              o.id.CStr(), o.posBase.x, o.posBase.y, o.posBase.z);
+                f.WriteLine(tampon);
+            }
+            f.Flush();
         }
-        f.Flush();
-        logger.Infof("[Piece] agencement sauvegarde dans %s (%llu objets)\n",
+
+        // Remplacement du fichier final (remove puis rename pour compatibilite Windows/POSIX)
+        (void)std::remove(cheminFichier);
+        if (std::rename(cheminTmp.CStr(), cheminFichier) != 0) {
+            logger.Warnf("[Piece] echec du renommage %s -> %s\n", cheminTmp.CStr(), cheminFichier);
+            return false;
+        }
+
+        logger.Infof("[Piece] agencement sauvegarde atomiquement dans %s (%llu objets)\n",
                      cheminFichier, (unsigned long long)mObjets.Size());
         return true;
     }
@@ -494,29 +513,138 @@ namespace sygnis {
             return false;
         }
         NkVector<NkString> lignes = f.ReadLines();
+        if (lignes.Empty()) {
+            logger.Warnf("[Piece] sauvegarde %s vide, agencement precedent conserve\n", cheminFichier);
+            return false;
+        }
+
         NkVector<NkString> champs;
+        usize ligneDepart = 0;
+        const NkString entete = NettoyerLigne(lignes[0]);
+        if (entete.Find("agencement_vr27;") == 0) {
+            DecouperPointVirgule(entete, champs);
+            if (champs.Size() < 3 || champs[1] != "1") {
+                logger.Warnf("[Piece] entete/version invalide dans %s, agencement precedent conserve\n",
+                             cheminFichier);
+                return false;
+            }
+            ligneDepart = 1;
+        } else if (!entete.Empty() && entete[0] != '#') {
+            logger.Warnf("[Piece] format non reconnu dans %s, agencement precedent conserve\n",
+                         cheminFichier);
+            return false;
+        }
+
+        NkVector<uint8> dejaCharge;
+        dejaCharge.Resize(mObjets.Size(), 0);
         uint32 maj = 0;
-        for (usize i = 0; i < lignes.Size(); ++i) {
-            NkString l = NettoyerLigne(lignes[i]);
+        uint32 ignores = 0;
+        uint32 bornes = 0;
+
+        for (usize i = ligneDepart; i < lignes.Size(); ++i) {
+            const NkString l = NettoyerLigne(lignes[i]);
             if (l.Empty() || l[0] == '#') {
                 continue;
             }
             DecouperPointVirgule(l, champs);
-            if (champs.Size() < 4) {
+            if (champs.Size() != 4) {
+                ++ignores;
                 continue;
             }
             const int32 idx = ChercherObjetParId(champs[0]);
-            if (idx >= 0) {
-                NkVec3f p = mObjets[(usize)idx].posBase;
-                champs[1].ToFloat(p.x);
-                champs[2].ToFloat(p.y);
-                champs[3].ToFloat(p.z);
-                DeplacerObjet(idx, p);
-                ++maj;
+            if (idx < 0 || dejaCharge[(usize)idx] != 0) {
+                ++ignores;
+                continue;
+            }
+            NkVec3f p{};
+            if (!champs[1].ToFloat(p.x) || !champs[2].ToFloat(p.y) || !champs[3].ToFloat(p.z)) {
+                ++ignores;
+                continue;
+            }
+            if (!(p.x > -1e4f && p.x < 1e4f && p.y > -1e4f && p.y < 1e4f && p.z > -1e4f && p.z < 1e4f)) {
+                ++ignores;
+                continue;
+            }
+            const ObjetPiece &avant = mObjets[(usize)idx];
+            const float32 margeX = kDemiLargeurX - avant.taille.x * 0.5f - 0.03f;
+            const float32 margeZ = kDemiProfondeurZ - avant.taille.z * 0.5f - 0.03f;
+            if (p.x < -margeX || p.x > margeX || p.y < 0.0f || p.y > 1.80f ||
+                p.z < -margeZ || p.z > margeZ) {
+                ++bornes;
+            }
+            DeplacerObjet(idx, p);
+            dejaCharge[(usize)idx] = 1;
+            ++maj;
+        }
+        if (maj > 0) {
+            PreparerCachesImage();
+        }
+        logger.Infof("[Piece] agencement recharge depuis %s (%u mis a jour, %u ignores, %u bornes)\n",
+                     cheminFichier, maj, ignores, bornes);
+        return maj > 0;
+    }
+
+    bool PieceInfirmerie::TesterPersistance(const char *cheminValide, const char *cheminCorrompu) {
+        const char *cibles[3] = { "trousse_secours", "defibrillateur_dae", "extincteur_eau" };
+        const NkVec3f deplacements[3] = {
+            { -0.25f, 0.72f, -0.80f },
+            {  0.65f, 0.85f, -1.10f },
+            {  0.10f, 0.00f,  0.40f }
+        };
+
+        NkVec3f attendues[3]{};
+        for (int32 i = 0; i < 3; ++i) {
+            const int32 idx = ChercherObjetParId(cibles[i]);
+            if (idx < 0) {
+                logger.Errorf("[TEST_PERSISTANCE] ECHEC objet manquant : %s\n", cibles[i]);
+                return false;
+            }
+            DeplacerObjet(idx, deplacements[i]);
+            attendues[i] = mObjets[(usize)idx].posBase;
+        }
+
+        if (!SauvegarderAgencement(cheminValide)) {
+            logger.Errorf("[TEST_PERSISTANCE] ECHEC sauvegarde\n");
+            return false;
+        }
+
+        ReinitialiserPositions();
+        PreparerCachesImage();
+
+        if (!RechargerAgencement(cheminValide)) {
+            logger.Errorf("[TEST_PERSISTANCE] ECHEC rechargement valide\n");
+            return false;
+        }
+
+        float32 ecartMaxMm = 0.0f;
+        for (int32 i = 0; i < 3; ++i) {
+            const int32 idx = ChercherObjetParId(cibles[i]);
+            const NkVec3f lue = mObjets[(usize)idx].posBase;
+            const float32 ex = math::NkFabs(lue.x - attendues[i].x) * 1000.0f;
+            const float32 ey = math::NkFabs(lue.y - attendues[i].y) * 1000.0f;
+            const float32 ez = math::NkFabs(lue.z - attendues[i].z) * 1000.0f;
+            const float32 em = math::NkMax(ex, math::NkMax(ey, ez));
+            if (em > ecartMaxMm) ecartMaxMm = em;
+        }
+
+        // Test d'un fichier corrompu : mauvaise version, l'agencement en memoire doit rester intact
+        {
+            NkFile fc;
+            if (fc.Open(cheminCorrompu, NkFileMode::NK_WRITE | NkFileMode::NK_TRUNCATE)) {
+                fc.WriteLine("agencement_vr27;99;1");
+                fc.WriteLine("trousse_secours;999;999;999");
+                fc.Flush();
             }
         }
-        logger.Infof("[Piece] agencement recharge depuis %s (%u objets mis a jour)\n", cheminFichier, maj);
-        return maj > 0;
+        const bool corrompuRefuse = !RechargerAgencement(cheminCorrompu);
+        const int32 idxTrousse = ChercherObjetParId("trousse_secours");
+        const float32 deriveApresRefusMm =
+            math::NkFabs(mObjets[(usize)idxTrousse].posBase.x - attendues[0].x) * 1000.0f;
+
+        const bool ok = (ecartMaxMm <= 0.5f) && corrompuRefuse && (deriveApresRefusMm <= 0.5f);
+        logger.Infof("[TEST_PERSISTANCE] %s | ecartMax=%.3f mm | corrompuRefuse=%s | deriveApresRefus=%.3f mm\n",
+                     ok ? "OK" : "ECHEC", ecartMaxMm, corrompuRefuse ? "OUI" : "NON", deriveApresRefusMm);
+        return ok;
     }
 
 } // namespace sygnis

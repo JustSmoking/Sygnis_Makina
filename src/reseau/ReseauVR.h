@@ -26,11 +26,15 @@ namespace sygnis {
         nkentseu::uint64 paquetsEnvoyes = 0;
         nkentseu::uint64 paquetsRecus = 0;
         nkentseu::uint64 posesRecues = 0;
+        nkentseu::uint32 pingsEnvoyes = 0;
         nkentseu::uint32 nbMesuresRtt = 0;
         nkentseu::float64 dernierRttMs = 0.0;
         nkentseu::float64 minRttMs = 0.0;
         nkentseu::float64 moyRttMs = 0.0;
+        nkentseu::float64 medRttMs = 0.0;
         nkentseu::float64 maxRttMs = 0.0;
+        nkentseu::float64 jitterMoyMs = 0.0;
+        nkentseu::float64 tauxPertePct = 0.0;
     };
 
     class GestionnaireReseauVR {
@@ -40,6 +44,8 @@ namespace sygnis {
                          const char *hotePair,
                          nkentseu::uint16 portPair);
         void Fermer();
+        void FinaliserStatsRtt();
+        void ActiverExportCsvLatence(const char *cheminCsv);
 
         void MettreAJour(PieceInfirmerie &piece,
                          SystemeInteraction &interaction,
@@ -94,6 +100,10 @@ namespace sygnis {
         EtatAvatarDistant mDistant{};
         StatsReseauVR mStats{};
         nkentseu::float64 mSommeRttMs = 0.0;
+        nkentseu::float64 mSommeJitterMs = 0.0;
+        nkentseu::float64 mRttPrecedentMs = -1.0;
+        nkentseu::NkVector<nkentseu::float64> mEchantillonsRttMs;
+        nkentseu::NkString mCheminCsvLatence;
     };
 
 } // namespace sygnis

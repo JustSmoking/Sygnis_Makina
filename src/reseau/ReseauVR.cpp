@@ -4,8 +4,10 @@
 
 #include "reseau/ReseauVR.h"
 
+#include "NKFileSystem/NkFile.h"
 #include "NKLogger/NkLog.h"
 #include "NKMath/NkFunctions.h"
+#include <cstdio>
 #include <cstring>
 
 using namespace nkentseu;
@@ -109,7 +111,50 @@ namespace sygnis {
         return true;
     }
 
+    void GestionnaireReseauVR::ActiverExportCsvLatence(const char *cheminCsv) {
+        if (cheminCsv == nullptr || cheminCsv[0] == '\0') {
+            return;
+        }
+        mCheminCsvLatence = cheminCsv;
+        NkFile f;
+        if (f.Open(mCheminCsvLatence.CStr(), NkFileMode::NK_WRITE | NkFileMode::NK_TRUNCATE)) {
+            f.WriteLine("instant_ms;rtt_ms;jitter_ms");
+            f.Flush();
+        }
+    }
+
+    void GestionnaireReseauVR::FinaliserStatsRtt() {
+        const usize n = mEchantillonsRttMs.Size();
+        if (n > 0) {
+            // Copie locale + tri par insertion (zero STL, suffisant pour quelques centaines d'echantillons)
+            NkVector<float64> tries = mEchantillonsRttMs;
+            for (usize i = 1; i < n; ++i) {
+                const float64 cle = tries[i];
+                usize j = i;
+                while (j > 0 && tries[j - 1] > cle) {
+                    tries[j] = tries[j - 1];
+                    --j;
+                }
+                tries[j] = cle;
+            }
+            if ((n % 2) == 1) {
+                mStats.medRttMs = tries[n / 2];
+            } else {
+                mStats.medRttMs = 0.5 * (tries[n / 2 - 1] + tries[n / 2]);
+            }
+            if (n > 1) {
+                mStats.jitterMoyMs = mSommeJitterMs / (float64)(n - 1);
+            }
+        }
+        if (mStats.pingsEnvoyes > 0) {
+            const uint32 recus = (mStats.nbMesuresRtt <= mStats.pingsEnvoyes)
+                ? mStats.nbMesuresRtt : mStats.pingsEnvoyes;
+            mStats.tauxPertePct = 100.0 * (float64)(mStats.pingsEnvoyes - recus) / (float64)mStats.pingsEnvoyes;
+        }
+    }
+
     void GestionnaireReseauVR::Fermer() {
+        FinaliserStatsRtt();
         if (mOuvert) {
             mSocket.Close();
             mOuvert = false;
@@ -232,9 +277,25 @@ namespace sygnis {
                     mStats.dernierRttMs = rtt;
                     if (mStats.nbMesuresRtt == 0 || rtt < mStats.minRttMs) mStats.minRttMs = rtt;
                     if (mStats.nbMesuresRtt == 0 || rtt > mStats.maxRttMs) mStats.maxRttMs = rtt;
+                    float64 jitter = 0.0;
+                    if (mRttPrecedentMs >= 0.0) {
+                        jitter = math::NkFabs(rtt - mRttPrecedentMs);
+                        mSommeJitterMs += jitter;
+                    }
+                    mRttPrecedentMs = rtt;
                     mSommeRttMs += rtt;
                     ++mStats.nbMesuresRtt;
                     mStats.moyRttMs = mSommeRttMs / (float64)mStats.nbMesuresRtt;
+                    mEchantillonsRttMs.PushBack(rtt);
+
+                    if (!mCheminCsvLatence.Empty()) {
+                        NkFile fc;
+                        if (fc.Open(mCheminCsvLatence.CStr(), NkFileMode::NK_WRITE | NkFileMode::NK_APPEND)) {
+                            char ligne[96];
+                            std::snprintf(ligne, sizeof(ligne), "%.3f;%.3f;%.3f", maintenantMs, rtt, jitter);
+                            fc.WriteLine(ligne);
+                        }
+                    }
                 }
             } else if (ent.type == PKT_ETAT_QUIZ && tailleRecue >= sizeof(PaquetQuiz) && mRole == RoleJoueur::VISITEUR) {
                 PaquetQuiz pq{};
@@ -302,6 +363,7 @@ namespace sygnis {
         pkt.instantEmetteurMs = mHorlogeLocale.Elapsed().ToMilliseconds();
         if (mSocket.SendTo(&pkt, sizeof(PaquetPingPong), mAdressePair) == net::NkNetResult::NK_NET_OK) {
             ++mStats.paquetsEnvoyes;
+            ++mStats.pingsEnvoyes;
         }
     }
 

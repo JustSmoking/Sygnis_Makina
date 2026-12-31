@@ -69,6 +69,9 @@ namespace {
         bool predictionActive = true;
         bool autoVisite = false;
         bool audioActif = true;
+        bool testPersistance = false;
+        bool chargerSauvegarde = true;
+        NkString cheminCsvLatence;
         float32 ipdMetres = 0.063f;
         uint64 imagesMax = 0;
     };
@@ -97,6 +100,12 @@ namespace {
                 o.autoVisite = true;
             } else if (arg == "--muet") {
                 o.audioActif = false;
+            } else if (arg == "--test-persistance") {
+                o.testPersistance = true;
+            } else if (arg == "--ignorer-sauvegarde") {
+                o.chargerSauvegarde = false;
+            } else if (arg == "--csv-latence" && i + 1 < state.args.Size()) {
+                o.cheminCsvLatence = state.args[++i];
             } else if (arg == "--images" && i + 1 < state.args.Size()) {
                 uint64 n = 0;
                 if (state.args[++i].ToUInt64(n)) o.imagesMax = n;
@@ -150,6 +159,15 @@ namespace {
 
 int nkmain(const NkEntryState &state) {
     OptionsLancement opts = LireOptions(state);
+
+    // Banc autonome S5 : verifie sauvegarde atomique, rechargement et refus de fichier corrompu
+    if (opts.testPersistance) {
+        sygnis::PieceInfirmerie pieceTest;
+        pieceTest.Initialiser("data/objets.txt");
+        const bool ok = pieceTest.TesterPersistance("data/agencement_test.txt",
+                                                    "data/agencement_corrompu_test.txt");
+        return ok ? 0 : 7;
+    }
 
     NkWindowConfig wcfg;
     wcfg.title = (opts.role == sygnis::RoleJoueur::GUIDE)
@@ -257,6 +275,9 @@ int nkmain(const NkEntryState &state) {
     // 4. Initialisation des 4 modules metier VR-27
     sygnis::PieceInfirmerie piece;
     piece.Initialiser("data/objets.txt");
+    if (opts.chargerSauvegarde) {
+        (void)piece.RechargerAgencement("data/agencement.txt");
+    }
 
     sygnis::SystemeInteraction interaction;
     interaction.Initialiser(session, piece, opts.role, "data/questions.txt");
@@ -266,6 +287,9 @@ int nkmain(const NkEntryState &state) {
 
     sygnis::GestionnaireReseauVR reseau;
     reseau.Initialiser(opts.role, opts.portLocal, opts.hotePair.CStr(), opts.portPair);
+    if (!opts.cheminCsvLatence.Empty()) {
+        reseau.ActiverExportCsvLatence(opts.cheminCsvLatence.CStr());
+    }
 
     // 5. Boucle principale VR chronometree
     nkxr::NkXrView vuesPredites[nkxr::NK_XR_EYE_COUNT]{};
@@ -609,15 +633,19 @@ int nkmain(const NkEntryState &state) {
         const float64 moyElim = (float64)cumulElimines / (float64)n;
         const float64 ecartPredMoyMm = sommeEcartPredictionMm / (float64)n;
         const float64 moyCpu3dMs = sommeSoumission3dMs / (float64)n;
+        reseau.FinaliserStatsRtt();
         const auto &sr = reseau.Stats();
 
         logger.Infof("[MESURE] images=%llu | cpuRenduMoy=%.3f ms (min=%.3f ms) | totalMoy=%.3f ms (%.1f FPS, min=%.3f, max=%.3f) | soumis/img=%.1f | elimines/img=%.1f | ecartPred=%.3f mm\n",
                      (unsigned long long)n, moyCpu3dMs, minSoumission3dMs, moyMs, fps, minMs, maxMs, moySoumis, moyElim, ecartPredMoyMm);
-        logger.Infof("[MESURE_RESEAU] envoyes=%llu | recus=%llu | poses2eTete=%llu | rttN=%u | rttMoy=%.3f ms | rttMin=%.3f ms | rttMax=%.3f ms\n",
+        logger.Infof("[MESURE_RESEAU] envoyes=%llu | recus=%llu | poses2eTete=%llu | pings=%u | rttN=%u | perte=%.1f%% | rttMed=%.3f ms | rttMoy=%.3f ms | rttMin=%.3f ms | rttMax=%.3f ms | jitter=%.3f ms\n",
                      (unsigned long long)sr.paquetsEnvoyes,
                      (unsigned long long)sr.paquetsRecus,
                      (unsigned long long)sr.posesRecues,
-                     sr.nbMesuresRtt, sr.moyRttMs, sr.minRttMs, sr.maxRttMs);
+                     sr.pingsEnvoyes,
+                     sr.nbMesuresRtt, sr.tauxPertePct,
+                     sr.medRttMs, sr.moyRttMs, sr.minRttMs, sr.maxRttMs,
+                     sr.jitterMoyMs);
     }
 
     reseau.Fermer();

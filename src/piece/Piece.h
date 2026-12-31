@@ -89,6 +89,8 @@ namespace sygnis {
 
         bool SauvegarderAgencement(const char *cheminFichier) const;
         bool RechargerAgencement(const char *cheminFichier);
+        // Verifie sauvegarde -> reinitialisation -> rechargement + refus d'un fichier corrompu.
+        bool TesterPersistance(const char *cheminValide, const char *cheminCorrompu);
         void ReinitialiserPositions();
 
         nkentseu::int32 ChercherObjetParId(const nkentseu::NkString &id) const;

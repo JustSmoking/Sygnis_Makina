@@ -45,6 +45,8 @@ namespace sygnis {
         if (texte != nullptr) {
             mPolice = texte->GetDefaultFont();
         }
+        // Geometrie du panneau spatial (mur Nord Z=-1.86 m) : hauteur de lettre 45 mm lue a 2.20 m (~1.17 deg)
+        logger.Infof("[InterfaceVR] panneau spatial 0.96x0.44 m | lettre=45 mm | distance=2.20 m | angle=1.17 deg\n");
 
         mAudioActif = false;
         if (activerAudio) {

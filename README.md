@@ -42,7 +42,7 @@ $env:NK_GFX_BACKEND = "dx11"
   # Sur la machine du Visiteur (ex. IP 192.168.1.20) :
   .\SygnisMakina.exe --visiteur --port 7778 --pair 192.168.1.10:7777
   ```
-- **Options de mesure S4 :** `--mono`, `--stereo`, `--sans-optim`, `--profil-lourd`, `--sans-vsync`, `--sans-prediction`, `--ipd 0.063`, `--auto-visite`, `--images 200`.
+- **Options de mesure S4 / S5 :** `--mono`, `--stereo`, `--sans-optim`, `--profil-lourd`, `--sans-vsync`, `--sans-prediction`, `--ipd 0.063`, `--auto-visite`, `--images 200`, `--test-persistance`, `--ignorer-sauvegarde`, `--csv-latence logs/rtt.csv`.
 
 ## Commandes dans l'application
 
